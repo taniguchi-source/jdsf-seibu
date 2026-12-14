@@ -32,7 +32,9 @@ function getSecret() {
 }
 
 // 主サイトの全問い合わせに控えを送る事務局アドレス（不要なら '' に）
-var OFFICE_BCC = 'info@jdsf-seibu.com';
+// ※ info@jdsf-seibu.com はMX未設定で受信不可(554 Relay access denied)のため、
+//   2026-12-14 に届く jdsf.or.jp アドレスへ変更。
+var OFFICE_BCC = 'kazuyoshi.taniguchi@jdsf.or.jp';
 
 // お問い合わせ先の読込・保存は、合言葉 'seibu-contact2026' をやめて（2026-11-09）
 // 上の AUTH_SECRET（= 各サイトの data/auth_secret.php）で照合する。
@@ -79,6 +81,18 @@ function hostOf(u) {
   return String(u || '').toLowerCase().replace(/^https?:\/\//, '').split('/')[0].trim();
 }
 
+// 宛先セル（H列・R列など）に複数アドレスを書けるようにする。
+// 半角/全角カンマ「,」「、」・空白・改行・セミコロンのどれで区切ってもよく、
+// それらを半角カンマ区切りに整える（GmailApp.sendEmail は "a@x,b@y" を複数宛先として扱う）。
+// "@" を含まないゴミ（空欄や氏名だけ）は自動的に除外する。
+function normRecipients(s) {
+  return String(s || '')
+    .split(/[,、;；\s]+/)
+    .map(function (x) { return x.trim(); })
+    .filter(function (x) { return x.indexOf('@') > 0; })
+    .join(',');
+}
+
 // ============================ 1) 主サイト: 府県→担当者名 ============================
 
 function getContactData() {
@@ -100,7 +114,7 @@ function handleContact(data) {
     var to = '', person = '';
     for (var i = 0; i < rows.length; i++) {
       if (String(rows[i][0]).trim() === pref) {
-        to     = String(rows[i][1]).trim();   // H: メール
+        to     = normRecipients(rows[i][1]);  // H: メール（カンマ区切りで複数宛先可）
         person = String(rows[i][2]).trim();   // I: 担当者
         break;
       }
@@ -159,9 +173,9 @@ function handlePrefContact(data) {
     ].join('\n');
 
     var opt = { replyTo: data.email, name: (data.name || '') + '（' + (row.prefName || 'HP') + '経由）' };
-    var cc = [row.cc1, row.cc2].filter(function (x) { return x; }).join(',');
+    var cc = normRecipients([row.cc1, row.cc2].join(','));
     if (cc) opt.cc = cc;
-    GmailApp.sendEmail(row.email, subject, body, opt);
+    GmailApp.sendEmail(normRecipients(row.email), subject, body, opt);
 
     sendAutoReply(data, { prefName: row.prefName, person: row.person, email: row.email, org: row.org, replyBody: row.replyBody });
     return json({ status: 'ok' });
